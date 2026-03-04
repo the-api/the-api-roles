@@ -1,9 +1,13 @@
 {
   "name": "the-api-roles",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "license": "MIT",
   "author": "Dimitry Ivanov <2@ivanoff.org.ua> # curl -A cv ivanoff.org.ua",
   "description": "Roles for the-api",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/the-api/the-api-roles"
+  },
   "keywords": ["the-api", "roles"],
   "type": "module",
   "main": "./dist/index.js",
