@@ -53,7 +53,7 @@ class Roles {
     return roles.reduce((acc: any, cur: string) => ({...acc, ...this.rolePermissionMapping[cur]}), {});
   }
 
-  checkWildcardPermissions({key, permissions}: {key: string, permissions: rolePermissionType}) {
+  checkWildcardPermissions({key, permissions}: {key: string, permissions: Record<string, boolean> | rolePermissionType}) {
     if (!key || !permissions) return false;
     return !!(permissions['*'] || permissions[`${key}`] || permissions[`${key.replace(/\..*/, '.*')}`]);
   }

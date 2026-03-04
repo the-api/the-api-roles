@@ -10,7 +10,7 @@ declare class Roles {
     getPermissions(roles: string[]): any;
     checkWildcardPermissions({ key, permissions }: {
         key: string;
-        permissions: rolePermissionType;
+        permissions: Record<string, boolean> | rolePermissionType;
     }): boolean;
     rolesMiddleware(c: any, n: any): Promise<void>;
 }

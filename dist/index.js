@@ -2,8 +2,7 @@
 class Roles {
   rolePermissionMapping = {};
   routePermissions = {};
-  constructor() {
-  }
+  constructor() {}
   init(rolePermissionMapping) {
     const result = {};
     for (const [key, arr] of Object.entries(rolePermissionMapping)) {
