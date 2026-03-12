@@ -1,6 +1,6 @@
 import { describe, expect, it, mock } from 'bun:test';
 
-import { AccessDeniedError, Roles } from '../src/index';
+import Roles from '../src/index';
 
 describe('Roles', () => {
   it('resolves inherited permissions in constructor', () => {
@@ -17,13 +17,13 @@ describe('Roles', () => {
     });
   });
 
-  it('extends existing roles and adds new ones', () => {
+  it('appends existing roles and adds new ones', () => {
     const roles = new Roles({
       guest: ['posts.read'],
       admin: ['users.read'],
     });
 
-    roles.extend({
+    roles.append({
       admin: ['users.write'],
       editor: ['posts.write'],
     });
@@ -107,7 +107,7 @@ describe('Roles', () => {
     expect(next).toHaveBeenCalled();
   });
 
-  it('throws AccessDeniedError with status 403 when permission is missing', async () => {
+  it('throws Error when permission is missing', async () => {
     const roles = new Roles({
       guest: ['posts.read'],
     });
@@ -119,8 +119,7 @@ describe('Roles', () => {
       caught = error;
     }
 
-    expect(caught).toBeInstanceOf(AccessDeniedError);
-    expect((caught as AccessDeniedError).status).toBe(403);
+    expect(caught).toBeInstanceOf(Error);
     expect((caught as Error).message).toContain('ACCESS_DENIED');
   });
 });

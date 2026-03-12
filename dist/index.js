@@ -1,13 +1,4 @@
 // src/index.ts
-class AccessDeniedError extends Error {
-  status = 403;
-  statusCode = 403;
-  constructor(message) {
-    super(message);
-    this.name = "AccessDeniedError";
-  }
-}
-
 class Roles {
   roleDefinitions = {};
   rolePermissionMapping = {};
@@ -98,7 +89,7 @@ class Roles {
     if (userId !== undefined && objectOwnerId !== undefined && userId === objectOwnerId && hasPermission(ownerPermissions)) {
       return true;
     }
-    throw new AccessDeniedError(`ACCESS_DENIED: ${JSON.stringify({ permissions, user })}`);
+    throw new Error(`ACCESS_DENIED: ${JSON.stringify({ permissions, user })}`);
   }
   async loadObjectToCheck({
     c,
@@ -145,9 +136,7 @@ class Roles {
     await next();
   }
 }
-var roles = new Roles;
+var src_default = Roles;
 export {
-  roles,
-  Roles,
-  AccessDeniedError
+  src_default as default
 };

@@ -25,7 +25,7 @@ npm install the-api-roles
 ## Quick start
 
 ```typescript
-import { Roles } from 'the-api-roles';
+import Roles from 'the-api-roles';
 
 const roles = new Roles({
   root: ['*'],
@@ -35,7 +35,7 @@ const roles = new Roles({
   owner: ['posts.update', 'posts.delete'],
 });
 
-roles.extend({
+roles.append({
   editor: ['_.registered', 'posts.create', 'posts.update'],
   admin: ['posts.*'],
 });
@@ -90,7 +90,7 @@ The `owner` role is not expected to be present in `user.roles`. Owner access is 
 
 ```typescript
 // roles.ts
-import { Roles } from 'the-api-roles';
+import Roles from 'the-api-roles';
 
 const roles = new Roles({
   root: ['*'],
@@ -100,7 +100,7 @@ const roles = new Roles({
   owner: ['posts.update', 'posts.delete'],
 });
 
-roles.extend({
+roles.append({
   editor: ['_.registered', 'posts.create', 'posts.update'],
 });
 
@@ -108,7 +108,8 @@ export default roles;
 ```
 
 ```typescript
-// routes.ts
+// index.ts
+import { Routings, TheAPI } from 'the-api';
 import roles from './roles';
 
 const router = new Routings();
@@ -127,6 +128,10 @@ router.delete('/posts/:postId/comments/:id', async (c, next) => {
 
   await next();
 });
+
+const theAPI = new TheAPI({ roles, routings: [router] }); // it will make roles.init() automatically
+
+await theAPI.up();
 ```
 
 ## API
@@ -162,12 +167,12 @@ Example:
 roles.init();
 ```
 
-### `roles.extend(newRoles)`
+### `roles.append(newRoles)`
 
 Adds new roles or appends permissions to existing roles, then rebuilds the resolved mapping.
 
 ```typescript
-roles.extend({
+roles.append({
   admin: ['posts.*'],
   editor: ['_.registered', 'posts.create'],
 });
@@ -191,7 +196,7 @@ Returns:
 
 Throws:
 
-- `AccessDeniedError` with status `403` when access is denied
+- `Error` when access is denied
 
 ```typescript
 await roles.checkPermission('posts.delete', {
@@ -252,14 +257,14 @@ Checks permissions for matched routes added via `addRoutePermissions()`.
 
 ## Error handling
 
-When access is denied, the package throws `AccessDeniedError`:
+When access is denied, the package throws a regular `Error`:
 
 ```typescript
 try {
   await roles.checkPermission('posts.delete', { user: c.var.user });
 } catch (error) {
-  if (error instanceof AccessDeniedError) {
-    console.error(error.status); // 403
+  if (error instanceof Error) {
+    console.error(error.message);
   }
 }
 ```

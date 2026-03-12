@@ -38,11 +38,6 @@ type CheckPermissionOptions = {
     objectToCheck?: Record<string, unknown> | Promise<Record<string, unknown> | undefined> | undefined;
     objectToCheckUserKey?: string;
 };
-declare class AccessDeniedError extends Error {
-    status: number;
-    statusCode: number;
-    constructor(message: string);
-}
 declare class Roles {
     roleDefinitions: RolePermissions;
     rolePermissionMapping: RolePermissionMapping;
@@ -71,7 +66,6 @@ declare class Roles {
     checkPermissionMiddleware(permission: string, tableName?: string, idParamName?: string): (c: ContextLike, next: () => Promise<unknown>) => Promise<void>;
     rolesMiddleware(c: ContextLike, next: () => Promise<unknown>): Promise<void>;
 }
-declare const roles: Roles;
-export { AccessDeniedError, Roles, roles };
+export default Roles;
 export type { CheckPermissionOptions, ContextLike, RolePermissionMapping, RolePermissions };
 //# sourceMappingURL=index.d.ts.map

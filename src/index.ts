@@ -27,16 +27,6 @@ type CheckPermissionOptions = {
   objectToCheckUserKey?: string;
 };
 
-class AccessDeniedError extends Error {
-  status = 403;
-  statusCode = 403;
-
-  constructor(message: string) {
-    super(message);
-    this.name = 'AccessDeniedError';
-  }
-}
-
 class Roles {
   roleDefinitions: RolePermissions = {};
   rolePermissionMapping: RolePermissionMapping = {};
@@ -85,7 +75,7 @@ class Roles {
     return this.rolePermissionMapping;
   }
 
-  extend(newRoles: RolePermissions) {
+  append(newRoles: RolePermissions) {
     const merged = { ...this.roleDefinitions };
 
     for (const [roleName, permissions] of Object.entries(newRoles)) {
@@ -147,7 +137,7 @@ class Roles {
       return true;
     }
 
-    throw new AccessDeniedError(`ACCESS_DENIED: ${JSON.stringify({ permissions, user })}`);
+    throw new Error(`ACCESS_DENIED: ${JSON.stringify({ permissions, user })}`);
   }
 
   async loadObjectToCheck({
@@ -207,8 +197,6 @@ class Roles {
   }
 }
 
-const roles = new Roles();
-
-export { AccessDeniedError, Roles, roles };
+export default Roles;
 
 export type { CheckPermissionOptions, ContextLike, RolePermissionMapping, RolePermissions };
