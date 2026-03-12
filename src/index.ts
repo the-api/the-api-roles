@@ -1,80 +1,214 @@
-type rolePermissionType = Record<string, string[]>;
-type rolePermissionMappingType = Record<string, rolePermissionType>;
+type RolePermissions = Record<string, string[]>;
+type PermissionLookup = Record<string, true>;
+type RolePermissionMapping = Record<string, PermissionLookup>;
+
+type ContextLike = {
+  req?: {
+    raw?: { method?: string };
+    matchedRoutes?: Array<{ path: string }>;
+    param?: (name?: string) => string | Record<string, string | undefined> | undefined;
+  };
+  var?: {
+    user?: { roles?: string[]; userId?: string | number; [key: string]: unknown };
+    db?: (tableName: string) => {
+      where: (query: Record<string, unknown>) => { first: () => Promise<Record<string, unknown> | undefined> };
+    };
+    [key: string]: unknown;
+  };
+  [key: string]: unknown;
+};
+
+type CheckPermissionOptions = {
+  c?: ContextLike;
+  user?: { roles?: string[]; userId?: string | number; [key: string]: unknown };
+  tableName?: string;
+  idParamName?: string;
+  objectToCheck?: Record<string, unknown> | Promise<Record<string, unknown> | undefined> | undefined;
+  objectToCheckUserKey?: string;
+};
+
+class AccessDeniedError extends Error {
+  status = 403;
+  statusCode = 403;
+
+  constructor(message: string) {
+    super(message);
+    this.name = 'AccessDeniedError';
+  }
+}
 
 class Roles {
-  rolePermissionMapping: rolePermissionMappingType = {};
-  routePermissions: rolePermissionType = {};
+  roleDefinitions: RolePermissions = {};
+  rolePermissionMapping: RolePermissionMapping = {};
+  routePermissions: RolePermissions = {};
 
-  constructor() {}
+  constructor(roleDefinitions: RolePermissions = {}) {
+    this.init(roleDefinitions);
+  }
 
-  init(rolePermissionMapping: rolePermissionType) {
-    const result: Record<string, rolePermissionType> = {};
-    for (const [key, arr] of Object.entries(rolePermissionMapping)) {
-      result[`${key}`] = arr.reduce((acc, cur) => ({ [`${cur}`]: 1, ...acc}), {})
-    }
-    for (const role of Object.keys(result)) {
-      for (const permission of Object.keys(result[`${role}`])) {
-        let m;
-        if (m = permission.match(/^_\.(.*)/)) {
-          result[`${role}`] = {...result[`${role}`], ...result[`${m[1]}`]};
-          delete result[`${role}`][`${permission}`];
-        }
+  init(roleDefinitions: RolePermissions = this.roleDefinitions) {
+    this.roleDefinitions = Object.entries(roleDefinitions).reduce<RolePermissions>((acc, [roleName, permissions]) => {
+      acc[roleName] = [...permissions];
+      return acc;
+    }, {});
+
+    const visited = new Set<string>();
+    const resolving = new Set<string>();
+
+    const resolveRole = (roleName: string): PermissionLookup => {
+      if (visited.has(roleName)) return this.rolePermissionMapping[roleName] || {};
+      if (resolving.has(roleName)) {
+        throw new Error(`CYCLIC_ROLE_INHERITANCE: ${roleName}`);
       }
+
+      resolving.add(roleName);
+
+      const permissions = this.roleDefinitions[roleName] || [];
+      const resolved = permissions.reduce<PermissionLookup>((acc, permission) => {
+        const inheritedRole = permission.match(/^_\.(.+)$/)?.[1];
+        if (inheritedRole) {
+          return { ...acc, ...resolveRole(inheritedRole) };
+        }
+
+        acc[permission] = true;
+        return acc;
+      }, {});
+
+      resolving.delete(roleName);
+      visited.add(roleName);
+      this.rolePermissionMapping[roleName] = resolved;
+      return resolved;
+    };
+
+    this.rolePermissionMapping = {};
+    Object.keys(this.roleDefinitions).forEach(resolveRole);
+    return this.rolePermissionMapping;
+  }
+
+  extend(newRoles: RolePermissions) {
+    const merged = { ...this.roleDefinitions };
+
+    for (const [roleName, permissions] of Object.entries(newRoles)) {
+      merged[roleName] = [...(merged[roleName] || []), ...permissions];
     }
 
-    this.rolePermissionMapping = result;
+    this.init(merged);
+    return this;
   }
 
-  addRoutePermissions(obj: rolePermissionType) {
-    for(const [key, arr] of Object.entries(obj)) {
-      if (!this.routePermissions[`${key}`]) this.routePermissions[`${key}`] = [];
-      this.routePermissions[`${key}`] = this.routePermissions[`${key}`].concat(arr as never);
+  addRoutePermissions(routePermissions: RolePermissions) {
+    for (const [routeKey, permissions] of Object.entries(routePermissions)) {
+      if (!this.routePermissions[routeKey]) this.routePermissions[routeKey] = [];
+      this.routePermissions[routeKey] = this.routePermissions[routeKey].concat(permissions);
     }
   }
 
-  checkAccess({ permissions: p, user, objectToCheck, objectToCheckUserKey = 'userId' }: any) {
-    const permissions = p.flat(2).filter(Boolean);
-    if (!permissions?.length) return true;
-
-    const userPermissions = this.getPermissions(user?.roles);
-
-    if (userPermissions['*']) return true;
-
-    if (permissions.find((p: string) => userPermissions[`${p}`])) return true;
-    
-    if (permissions?.map((p: string) => p.replace(/\..*/, '.*')).find((p: string) => userPermissions[`${p}`])) return true;
-
-    return false;
-  }
-
-  getPermissions(roles: string[]) {
+  getPermissions(roles: string[] = []) {
     if (!Array.isArray(roles)) return {};
 
-    return roles.reduce((acc: any, cur: string) => ({...acc, ...this.rolePermissionMapping[cur]}), {});
+    return roles.reduce<PermissionLookup>((acc, roleName) => {
+      return { ...acc, ...(this.rolePermissionMapping[roleName] || {}) };
+    }, {});
   }
 
-  checkWildcardPermissions({key, permissions}: {key: string, permissions: Record<string, boolean> | rolePermissionType}) {
+  checkWildcardPermissions({ key, permissions }: { key: string; permissions: Record<string, unknown> }) {
     if (!key || !permissions) return false;
-    return !!(permissions['*'] || permissions[`${key}`] || permissions[`${key.replace(/\..*/, '.*')}`]);
+    return !!(permissions['*'] || permissions[key] || permissions[key.replace(/\..*/, '.*')]);
   }
 
-  async rolesMiddleware(c: any, n: any) {
-    const endpoints = c.req.matchedRoutes.map((item: { path: string }) => item.path)
-      .filter((item: string) => item !== '/*')
-      .map((item: string) => `${c.req.raw.method} ${item}`);
+  checkAccess({
+    permissions: rawPermissions,
+    user,
+    objectToCheck,
+    objectToCheckUserKey = 'userId',
+  }: {
+    permissions: Array<string | undefined> | Array<Array<string | undefined>>;
+    user?: { roles?: string[]; userId?: string | number; [key: string]: unknown };
+    objectToCheck?: Record<string, unknown>;
+    objectToCheckUserKey?: string;
+  }) {
+    const permissions = rawPermissions.flat(2).filter(Boolean) as string[];
+    if (!permissions.length) return true;
 
-    const permissions = endpoints.map((item: string) => roles.routePermissions[`${item}`]);
+    const userRoles = Array.isArray(user?.roles) ? user.roles.filter((role) => role !== 'owner') : [];
+    const userPermissions = this.getPermissions(userRoles);
+    const ownerPermissions = this.rolePermissionMapping.owner || {};
+    const userId = user?.userId;
+    const objectOwnerId = objectToCheck?.[objectToCheckUserKey] as string | number | undefined;
 
-    const { user } = c.var;
+    const hasPermission = (availablePermissions: PermissionLookup) => {
+      if (availablePermissions['*']) return true;
+      return permissions.some((permission) => this.checkWildcardPermissions({ key: permission, permissions: availablePermissions }));
+    };
 
-    if (!roles.checkAccess({ permissions, user })) throw new Error('ACCESS_DENIED');
+    if (hasPermission(userPermissions)) return true;
 
-    await n();
+    if (userId !== undefined && objectOwnerId !== undefined && userId === objectOwnerId && hasPermission(ownerPermissions)) {
+      return true;
+    }
+
+    throw new AccessDeniedError(`ACCESS_DENIED: ${JSON.stringify({ permissions, user })}`);
+  }
+
+  async loadObjectToCheck({
+    c,
+    tableName,
+    idParamName = 'id',
+    objectToCheck,
+  }: Pick<CheckPermissionOptions, 'c' | 'tableName' | 'idParamName' | 'objectToCheck'>) {
+    if (objectToCheck !== undefined) return await objectToCheck;
+    if (!tableName) return undefined;
+
+    const db = c?.var?.db;
+    if (typeof db !== 'function') {
+      throw new Error('DB_NOT_AVAILABLE');
+    }
+
+    const paramValue = c?.req?.param?.(idParamName);
+    const id = typeof paramValue === 'string' ? paramValue : paramValue?.[idParamName];
+
+    return await db(tableName).where({ id }).first();
+  }
+
+  async checkPermission(permission: string, options: CheckPermissionOptions = {}) {
+    const c = options.c;
+    const user = options.user || c?.var?.user;
+    const objectToCheck = await this.loadObjectToCheck(options);
+
+    return this.checkAccess({
+      permissions: [permission],
+      user,
+      objectToCheck,
+      objectToCheckUserKey: options.objectToCheckUserKey,
+    });
+  }
+
+  checkPermissionMiddleware(permission: string, tableName?: string, idParamName?: string) {
+    return async (c: ContextLike, next: () => Promise<unknown>) => {
+      await this.checkPermission(permission, { c, tableName, idParamName });
+      await next();
+    };
+  }
+
+  async rolesMiddleware(c: ContextLike, next: () => Promise<unknown>) {
+    const endpoints = (c.req?.matchedRoutes || [])
+      .map((item) => item.path)
+      .filter((path) => path !== '/*')
+      .map((path) => `${c.req?.raw?.method || 'GET'} ${path}`);
+
+    const permissions = endpoints.map((endpoint) => this.routePermissions[endpoint]);
+
+    this.checkAccess({
+      permissions,
+      user: c.var?.user,
+    });
+
+    await next();
   }
 }
 
 const roles = new Roles();
 
-export { roles };
+export { AccessDeniedError, Roles, roles };
 
-export type { Roles, rolePermissionMappingType };
+export type { CheckPermissionOptions, ContextLike, RolePermissionMapping, RolePermissions };

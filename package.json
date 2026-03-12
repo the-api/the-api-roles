@@ -1,6 +1,6 @@
 {
   "name": "the-api-roles",
-  "version": "0.1.7",
+  "version": "1.0.1",
   "license": "MIT",
   "author": "Dimitry Ivanov <2@ivanoff.org.ua> # curl -A cv ivanoff.org.ua",
   "description": "Roles for the-api",
@@ -19,6 +19,7 @@
     }
   },
   "scripts": {
-    "build": "bun build ./src/index.ts --outdir ./dist && tsc"
+    "build": "bun build ./src/index.ts --outdir ./dist && tsc",
+    "test": "bun test"
   }
 }
