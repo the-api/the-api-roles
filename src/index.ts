@@ -10,6 +10,7 @@ type ContextLike = {
   };
   var?: {
     user?: { roles?: string[]; userId?: string | number; [key: string]: unknown };
+    objectToCheck?: Record<string, unknown>;
     db?: (tableName: string) => {
       where: (query: Record<string, unknown>) => { first: () => Promise<Record<string, unknown> | undefined> };
     };
@@ -191,6 +192,7 @@ class Roles {
     this.checkAccess({
       permissions,
       user: c.var?.user,
+      objectToCheck: c.var?.objectToCheck,
     });
 
     await next();

@@ -107,6 +107,33 @@ describe('Roles', () => {
     expect(next).toHaveBeenCalled();
   });
 
+  it('rolesMiddleware uses preloaded objectToCheck for owner access', async () => {
+    const roles = new Roles({
+      owner: ['posts.delete'],
+    });
+    const next = mock(async () => undefined);
+
+    roles.addRoutePermissions({
+      'DELETE /posts/:id': ['posts.delete'],
+    });
+
+    await roles.rolesMiddleware(
+      {
+        req: {
+          raw: { method: 'DELETE' },
+          matchedRoutes: [{ path: '/posts/:id' }],
+        },
+        var: {
+          user: { userId: 11, roles: ['registered'] },
+          objectToCheck: { userId: 11 },
+        },
+      },
+      next,
+    );
+
+    expect(next).toHaveBeenCalled();
+  });
+
   it('throws Error when permission is missing', async () => {
     const roles = new Roles({
       guest: ['posts.read'],

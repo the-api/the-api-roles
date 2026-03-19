@@ -38,7 +38,7 @@ class Roles {
     Object.keys(this.roleDefinitions).forEach(resolveRole);
     return this.rolePermissionMapping;
   }
-  extend(newRoles) {
+  append(newRoles) {
     const merged = { ...this.roleDefinitions };
     for (const [roleName, permissions] of Object.entries(newRoles)) {
       merged[roleName] = [...merged[roleName] || [], ...permissions];
@@ -131,7 +131,8 @@ class Roles {
     const permissions = endpoints.map((endpoint) => this.routePermissions[endpoint]);
     this.checkAccess({
       permissions,
-      user: c.var?.user
+      user: c.var?.user,
+      objectToCheck: c.var?.objectToCheck
     });
     await next();
   }

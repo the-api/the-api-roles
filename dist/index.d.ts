@@ -17,6 +17,7 @@ type ContextLike = {
             userId?: string | number;
             [key: string]: unknown;
         };
+        objectToCheck?: Record<string, unknown>;
         db?: (tableName: string) => {
             where: (query: Record<string, unknown>) => {
                 first: () => Promise<Record<string, unknown> | undefined>;
@@ -44,7 +45,7 @@ declare class Roles {
     routePermissions: RolePermissions;
     constructor(roleDefinitions?: RolePermissions);
     init(roleDefinitions?: RolePermissions): RolePermissionMapping;
-    extend(newRoles: RolePermissions): this;
+    append(newRoles: RolePermissions): this;
     addRoutePermissions(routePermissions: RolePermissions): void;
     getPermissions(roles?: string[]): PermissionLookup;
     checkWildcardPermissions({ key, permissions }: {
