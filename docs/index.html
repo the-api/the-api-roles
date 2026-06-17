@@ -1,0 +1,739 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>the-api-roles documentation</title>
+    <meta
+      name="description"
+      content="Documentation for using the-api-roles as a reusable authorization module for APIs built with the-api and PostgreSQL."
+    >
+    <link rel="stylesheet" href="./styles.css">
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+
+    <header class="topbar">
+      <div class="brand">
+        <a class="brand-mark" href="#overview" aria-label="the-api-roles docs home">R</a>
+        <div>
+          <strong>the-api-roles</strong>
+          <span>Documentation</span>
+        </div>
+      </div>
+
+      <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="sidebar">
+        Menu
+      </button>
+
+      <div class="topbar-actions">
+        <span class="version-pill">v1.1.2</span>
+        <a class="quiet-link" href="../AGENTS.md">AGENTS.md</a>
+        <a class="quiet-link" href="../README.md">README.md</a>
+      </div>
+    </header>
+
+    <div class="docs-shell">
+      <aside class="sidebar" id="sidebar">
+        <label class="search-label" for="doc-search">Search docs</label>
+        <input id="doc-search" class="search-input" type="search" placeholder="Search roles, owner, FAQ..." autocomplete="off">
+        <nav class="side-nav" aria-label="Main documentation">
+          <a href="#overview">Overview</a>
+          <a href="#prerequisites">Prerequisites</a>
+          <a href="#schema">Example tables</a>
+          <a href="#install">Install</a>
+          <a href="#quickstart">Quickstart</a>
+          <a href="#concepts">Core concepts</a>
+          <a href="#roles">Role definitions</a>
+          <a href="#crud">TheAPI CRUD</a>
+          <a href="#manual">Manual checks</a>
+          <a href="#owner">Owner access</a>
+          <a href="#route-map">Route map</a>
+          <a href="#public">Public routes</a>
+          <a href="#examples">Requests and responses</a>
+          <a href="#reference">API reference</a>
+          <a href="#errors">Errors</a>
+          <a href="#testing">Testing</a>
+          <a href="#faq">FAQ</a>
+        </nav>
+      </aside>
+
+      <main id="main" class="content">
+        <section id="overview" class="hero" data-section>
+          <div class="hero-copy">
+            <p class="eyebrow">Authorization module for TheAPI</p>
+            <h1>Build reusable role-based API access</h1>
+            <p class="lead">
+              `the-api-roles` centralizes permissions for applications built
+              with `the-api`. Define roles once, inherit permissions, use
+              wildcards, protect generated CRUD routes, and allow record owners
+              to work with their own data.
+            </p>
+            <div class="hero-actions">
+              <a class="button primary" href="#quickstart">Start building</a>
+              <a class="button secondary" href="#faq">Read FAQ</a>
+            </div>
+          </div>
+
+          <div class="flow-panel" aria-label="the-api-roles authorization flow">
+            <div class="flow-step">
+              <span>1</span>
+              <strong>Define</strong>
+              <small>roles and permissions</small>
+            </div>
+            <div class="flow-arrow">-&gt;</div>
+            <div class="flow-step">
+              <span>2</span>
+              <strong>Resolve</strong>
+              <small>inheritance and wildcards</small>
+            </div>
+            <div class="flow-arrow">-&gt;</div>
+            <div class="flow-step">
+              <span>3</span>
+              <strong>Check</strong>
+              <small>user and owner access</small>
+            </div>
+            <div class="flow-arrow">-&gt;</div>
+            <div class="flow-step">
+              <span>4</span>
+              <strong>Continue</strong>
+              <small>or throw ACCESS_DENIED</small>
+            </div>
+          </div>
+        </section>
+
+        <section id="prerequisites" class="doc-section" data-section>
+          <div class="section-heading">
+            <p class="eyebrow">Before you start</p>
+            <h2>Prerequisites</h2>
+          </div>
+          <div class="check-grid">
+            <div class="check-item">
+              <strong>Node.js or Bun</strong>
+              <p>Use Node.js 18+ or Bun 1+ in the consuming application.</p>
+            </div>
+            <div class="check-item">
+              <strong>`the-api` installed</strong>
+              <p>The application exposes the HTTP API through `the-api`.</p>
+            </div>
+            <div class="check-item">
+              <strong>`the-api-roles` installed</strong>
+              <p>Import this package as the reusable authorization module.</p>
+            </div>
+            <div class="check-item">
+              <strong>PostgreSQL tables</strong>
+              <p>Create tables before startup. Owner checks load existing rows.</p>
+            </div>
+          </div>
+        </section>
+
+        <section id="schema" class="doc-section" data-section>
+          <div class="section-heading">
+            <p class="eyebrow">Example data model</p>
+            <h2>Tables used in this documentation</h2>
+          </div>
+          <p>
+            The examples use `users`, `posts`, `comments`, and `projects`.
+            Quoted identifiers preserve camelCase fields in PostgreSQL.
+          </p>
+          <pre><code class="language-sql">CREATE TABLE users (
+  id SERIAL PRIMARY KEY,
+  email TEXT NOT NULL UNIQUE,
+  roles TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
+  "timeCreated" TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE posts (
+  id SERIAL PRIMARY KEY,
+  "userId" INTEGER NOT NULL REFERENCES users(id),
+  title TEXT NOT NULL,
+  body TEXT,
+  status TEXT NOT NULL DEFAULT 'draft',
+  deleted BOOLEAN NOT NULL DEFAULT false,
+  "timeCreated" TIMESTAMPTZ NOT NULL DEFAULT now(),
+  "timeUpdated" TIMESTAMPTZ
+);
+
+CREATE TABLE comments (
+  id SERIAL PRIMARY KEY,
+  "postId" INTEGER NOT NULL REFERENCES posts(id),
+  "userId" INTEGER NOT NULL REFERENCES users(id),
+  body TEXT NOT NULL,
+  "timeCreated" TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE projects (
+  id SERIAL PRIMARY KEY,
+  "ownerId" INTEGER NOT NULL REFERENCES users(id),
+  name TEXT NOT NULL,
+  visibility TEXT NOT NULL DEFAULT 'private',
+  "timeCreated" TIMESTAMPTZ NOT NULL DEFAULT now()
+);</code></pre>
+
+          <pre><code class="language-sql">INSERT INTO users (email, roles) VALUES
+  ('guest-reader@example.com', ARRAY['guest']),
+  ('writer@example.com', ARRAY['registered']),
+  ('editor@example.com', ARRAY['editor']),
+  ('admin@example.com', ARRAY['admin']);
+
+INSERT INTO posts ("userId", title, body, status) VALUES
+  (2, 'First post', 'Owned by writer', 'published'),
+  (3, 'Editorial notes', 'Owned by editor', 'draft');</code></pre>
+        </section>
+
+        <section id="install" class="doc-section" data-section>
+          <div class="section-heading">
+            <p class="eyebrow">Install</p>
+            <h2>Packages and environment</h2>
+          </div>
+          <div class="two-column">
+            <div>
+              <h3>Install packages</h3>
+              <pre><code class="language-bash">bun add the-api the-api-roles pg
+
+npm install the-api the-api-roles pg</code></pre>
+            </div>
+            <div>
+              <h3>Minimal `.env`</h3>
+              <pre><code class="language-env">PORT=7788
+JWT_SECRET=change-me
+JWT_EXPIRES_IN=1h
+
+DB_HOST=localhost
+DB_PORT=5432
+DB_USER=postgres
+DB_PASSWORD=postgres
+DB_DATABASE=postgres</code></pre>
+            </div>
+          </div>
+          <p class="note">
+            `the-api-roles` does not create tables and does not authenticate
+            tokens. It consumes the user and database context supplied by the
+            application.
+          </p>
+        </section>
+
+        <section id="quickstart" class="doc-section" data-section>
+          <div class="section-heading">
+            <p class="eyebrow">Quickstart</p>
+            <h2>Smallest useful API</h2>
+          </div>
+          <div class="tabs" data-tabs>
+            <div class="tab-list" role="tablist" aria-label="Quickstart files">
+              <button type="button" role="tab" aria-selected="true" data-tab="quick-roles">roles.ts</button>
+              <button type="button" role="tab" aria-selected="false" data-tab="quick-app">index.ts</button>
+            </div>
+            <div class="tab-panel is-active" id="quick-roles">
+              <pre><code class="language-ts">import Roles from 'the-api-roles';
+
+const roles = new Roles({
+  root: ['*'],
+  guest: ['posts.get'],
+  registered: ['_.guest', 'posts.post', 'comments.post'],
+  editor: ['_.registered', 'posts.patch', 'comments.delete'],
+  admin: ['_.editor', 'users.*', 'posts.*', 'comments.*', 'admin.stats'],
+  owner: ['posts.patch', 'posts.delete', 'comments.patch', 'comments.delete'],
+});
+
+export default roles;</code></pre>
+            </div>
+            <div class="tab-panel" id="quick-app">
+              <pre><code class="language-ts">import { Routings, TheAPI, middlewares } from 'the-api';
+import roles from './roles.js';
+
+const router = new Routings();
+
+router.crud({
+  table: 'posts',
+  permissions: {
+    methods: ['GET', 'POST', 'PATCH', 'DELETE'],
+  },
+});
+
+router.get('/admin/stats', roles.checkPermissionMiddleware('admin.stats'));
+
+const theAPI = new TheAPI({
+  roles,
+  routings: [middlewares.common, router],
+});
+
+await theAPI.up();</code></pre>
+            </div>
+          </div>
+        </section>
+
+        <section id="concepts" class="doc-section" data-section>
+          <div class="section-heading">
+            <p class="eyebrow">Mental model</p>
+            <h2>Core concepts</h2>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Concept</th><th>Meaning</th><th>Example</th></tr>
+              </thead>
+              <tbody>
+                <tr><td><code>role</code></td><td>A named set of permissions.</td><td><code>registered</code>, <code>admin</code></td></tr>
+                <tr><td><code>permission</code></td><td>A string required by a route or operation.</td><td><code>posts.patch</code></td></tr>
+                <tr><td><code>inheritance</code></td><td>A role can inherit another role through <code>_.roleName</code>.</td><td><code>editor: ['_.registered']</code></td></tr>
+                <tr><td><code>wildcard</code></td><td>A permission can grant a namespace or everything.</td><td><code>posts.*</code>, <code>*</code></td></tr>
+                <tr><td><code>owner</code></td><td>A virtual role used when <code>user.userId</code> matches the row owner.</td><td><code>owner: ['posts.delete']</code></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="callout">
+            <strong>`owner` is not a normal user role.</strong>
+            Define it in the role map, but do not rely on putting it in
+            `user.roles`. The module filters it out during normal role checks.
+          </div>
+        </section>
+
+        <section id="roles" class="doc-section" data-section>
+          <div class="section-heading">
+            <p class="eyebrow">Roles</p>
+            <h2>Define inheritance and wildcards</h2>
+          </div>
+          <pre><code class="language-ts">const roles = new Roles({
+  guest: ['posts.get'],
+  registered: ['_.guest', 'posts.post'],
+  editor: ['_.registered', 'posts.patch'],
+  admin: ['_.editor', 'users.*'],
+  root: ['*'],
+});</code></pre>
+          <div class="request-response">
+            <div>
+              <h3>Inheritance result</h3>
+              <pre><code class="language-json">{
+  "editor": {
+    "posts.get": true,
+    "posts.post": true,
+    "posts.patch": true
+  }
+}</code></pre>
+            </div>
+            <div>
+              <h3>Wildcard behavior</h3>
+              <pre><code class="language-ts">roles.checkWildcardPermissions({
+  key: 'posts.delete',
+  permissions: { 'posts.*': true },
+}); // true</code></pre>
+            </div>
+          </div>
+          <p>
+            `posts.*` matches the top-level namespace before the first dot. It
+            covers `posts.get`, `posts.delete`, and longer keys such as
+            `posts.comments.delete`.
+          </p>
+        </section>
+
+        <section id="crud" class="doc-section" data-section>
+          <div class="section-heading">
+            <p class="eyebrow">TheAPI CRUD</p>
+            <h2>Protect generated routes</h2>
+          </div>
+          <div class="endpoint-list">
+            <div class="endpoint"><span class="method get">GET</span><code>/posts</code><p>Requires `posts.get` when protected.</p></div>
+            <div class="endpoint"><span class="method get">GET</span><code>/posts/:id</code><p>Requires `posts.get` when protected.</p></div>
+            <div class="endpoint"><span class="method post">POST</span><code>/posts</code><p>Requires `posts.post`.</p></div>
+            <div class="endpoint"><span class="method patch">PATCH</span><code>/posts/:id</code><p>Requires `posts.patch` or owner access.</p></div>
+            <div class="endpoint"><span class="method delete">DELETE</span><code>/posts/:id</code><p>Requires `posts.delete` or owner access.</p></div>
+          </div>
+          <pre><code class="language-ts">router.crud({
+  table: 'posts',
+  permissions: {
+    methods: ['GET', 'POST', 'PATCH', 'DELETE'],
+  },
+});</code></pre>
+          <p>
+            For generated CRUD, prefer method-based permission names:
+            `&lt;table&gt;.get`, `&lt;table&gt;.post`, `&lt;table&gt;.patch`,
+            and `&lt;table&gt;.delete`.
+          </p>
+        </section>
+
+        <section id="manual" class="doc-section" data-section>
+          <div class="section-heading">
+            <p class="eyebrow">Manual checks</p>
+            <h2>Protect custom routes</h2>
+          </div>
+          <div class="request-response">
+            <div>
+              <h3>Simple middleware</h3>
+              <pre><code class="language-ts">router.delete(
+  '/posts/:id',
+  roles.checkPermissionMiddleware('posts.delete', 'posts'),
+);</code></pre>
+            </div>
+            <div>
+              <h3>Manual object loading</h3>
+              <pre><code class="language-ts">router.patch('/projects/:id', async (c, next) =&gt; {
+  const project = await c.var.db('projects').where({ id: c.req.param('id') }).first();
+
+  await roles.checkPermission('projects.patch', {
+    c,
+    objectToCheck: project,
+    objectToCheckUserKey: 'ownerId',
+  });
+
+  await next();
+});</code></pre>
+            </div>
+          </div>
+          <p>
+            Use `checkPermission()` directly when the route has custom behavior,
+            custom owner fields, or needs to reuse a loaded object.
+          </p>
+        </section>
+
+        <section id="owner" class="doc-section" data-section>
+          <div class="section-heading">
+            <p class="eyebrow">Record-level access</p>
+            <h2>Owner checks</h2>
+          </div>
+          <div class="check-grid">
+            <div class="check-item">
+              <strong>Required permission</strong>
+              <p>The `owner` role must include the requested permission.</p>
+            </div>
+            <div class="check-item">
+              <strong>User ID</strong>
+              <p>The current user must have `userId`.</p>
+            </div>
+            <div class="check-item">
+              <strong>Object owner field</strong>
+              <p>The object must have `userId` by default.</p>
+            </div>
+            <div class="check-item">
+              <strong>Matching values</strong>
+              <p>`user.userId` must equal the object owner value.</p>
+            </div>
+          </div>
+          <pre><code class="language-ts">await roles.checkPermission('posts.patch', {
+  user: { userId: 2, roles: ['registered'] },
+  objectToCheck: { id: 1, userId: 2 },
+});</code></pre>
+          <pre><code class="language-ts">await roles.checkPermission('projects.patch', {
+  user: { userId: 2, roles: ['registered'] },
+  objectToCheck: { id: 1, ownerId: 2 },
+  objectToCheckUserKey: 'ownerId',
+});</code></pre>
+        </section>
+
+        <section id="route-map" class="doc-section" data-section>
+          <div class="section-heading">
+            <p class="eyebrow">Central mappings</p>
+            <h2>`addRoutePermissions()` and `rolesMiddleware()`</h2>
+          </div>
+          <pre><code class="language-ts">roles.addRoutePermissions({
+  'GET /posts': ['posts.get'],
+  'POST /posts': ['posts.post'],
+  'PATCH /posts/:id': ['posts.patch'],
+  'DELETE /posts/:id': ['posts.delete'],
+});
+
+router.use(roles.rolesMiddleware.bind(roles));</code></pre>
+          <div class="callout">
+            <strong>Missing mappings are public for this middleware.</strong>
+            If a matched route has no permission entry, the flattened permission
+            list is empty and access is allowed.
+          </div>
+        </section>
+
+        <section id="public" class="doc-section" data-section>
+          <div class="section-heading">
+            <p class="eyebrow">Public access</p>
+            <h2>Two ways to expose public endpoints</h2>
+          </div>
+          <div class="two-column">
+            <div>
+              <h3>No permission required</h3>
+              <pre><code class="language-ts">router.get('/status', async (c) =&gt; {
+  c.set('result', { ok: 1 });
+});</code></pre>
+            </div>
+            <div>
+              <h3>Explicit guest permission</h3>
+              <pre><code class="language-ts">const roles = new Roles({
+  guest: ['status.get', 'posts.get'],
+});
+
+router.get('/status', roles.checkPermissionMiddleware('status.get'));</code></pre>
+            </div>
+          </div>
+          <p>
+            Use explicit `guest` permissions when public access should be
+            visible in the authorization model.
+          </p>
+        </section>
+
+        <section id="examples" class="doc-section" data-section>
+          <div class="section-heading">
+            <p class="eyebrow">Examples</p>
+            <h2>Requests and responses</h2>
+          </div>
+          <div class="tabs" data-tabs>
+            <div class="tab-list" role="tablist" aria-label="Request response examples">
+              <button type="button" role="tab" aria-selected="true" data-tab="example-guest">Guest read</button>
+              <button type="button" role="tab" aria-selected="false" data-tab="example-denied">Denied create</button>
+              <button type="button" role="tab" aria-selected="false" data-tab="example-owner">Owner patch</button>
+              <button type="button" role="tab" aria-selected="false" data-tab="example-admin">Admin delete</button>
+            </div>
+            <div class="tab-panel is-active" id="example-guest">
+              <div class="request-response">
+                <div>
+                  <h3>Request</h3>
+                  <pre><code class="language-bash">curl http://localhost:7788/posts</code></pre>
+                </div>
+                <div>
+                  <h3>Response</h3>
+                  <pre><code class="language-json">{
+  "result": [
+    {
+      "id": 1,
+      "userId": 2,
+      "title": "First post",
+      "status": "published"
+    }
+  ],
+  "error": false
+}</code></pre>
+                </div>
+              </div>
+            </div>
+            <div class="tab-panel" id="example-denied">
+              <div class="request-response">
+                <div>
+                  <h3>Request</h3>
+                  <pre><code class="language-bash">curl -X POST http://localhost:7788/posts \
+  -H "Content-Type: application/json" \
+  -d '{"title":"Guest draft"}'</code></pre>
+                </div>
+                <div>
+                  <h3>Response</h3>
+                  <pre><code class="language-json">{
+  "result": {
+    "name": "ACCESS_DENIED",
+    "error": true
+  },
+  "error": true
+}</code></pre>
+                </div>
+              </div>
+            </div>
+            <div class="tab-panel" id="example-owner">
+              <div class="request-response">
+                <div>
+                  <h3>Request</h3>
+                  <pre><code class="language-bash">curl -X PATCH http://localhost:7788/posts/1 \
+  -H "Authorization: Bearer WRITER_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"title":"Updated title"}'</code></pre>
+                </div>
+                <div>
+                  <h3>Response</h3>
+                  <pre><code class="language-json">{
+  "result": {
+    "id": 1,
+    "userId": 2,
+    "title": "Updated title"
+  },
+  "error": false
+}</code></pre>
+                </div>
+              </div>
+            </div>
+            <div class="tab-panel" id="example-admin">
+              <div class="request-response">
+                <div>
+                  <h3>Request</h3>
+                  <pre><code class="language-bash">curl -X DELETE http://localhost:7788/posts/2 \
+  -H "Authorization: Bearer ADMIN_TOKEN"</code></pre>
+                </div>
+                <div>
+                  <h3>Response</h3>
+                  <pre><code class="language-json">{
+  "result": {
+    "id": 2,
+    "deleted": true
+  },
+  "error": false
+}</code></pre>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section id="reference" class="doc-section" data-section>
+          <div class="section-heading">
+            <p class="eyebrow">Reference</p>
+            <h2>Public API</h2>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Method</th><th>Purpose</th><th>Returns</th></tr>
+              </thead>
+              <tbody>
+                <tr><td><code>new Roles(roleDefinitions?)</code></td><td>Create and initialize the role map.</td><td><code>Roles</code></td></tr>
+                <tr><td><code>init(roleDefinitions?)</code></td><td>Replace or rebuild resolved permissions.</td><td><code>RolePermissionMapping</code></td></tr>
+                <tr><td><code>append(newRoles)</code></td><td>Add permissions to existing roles or create roles.</td><td><code>this</code></td></tr>
+                <tr><td><code>addRoutePermissions(map)</code></td><td>Add central route permission mappings.</td><td><code>void</code></td></tr>
+                <tr><td><code>getPermissions(roles)</code></td><td>Resolve permissions for a user role array.</td><td><code>Record&lt;string, true&gt;</code></td></tr>
+                <tr><td><code>checkWildcardPermissions(input)</code></td><td>Check exact, namespace wildcard, or global wildcard access.</td><td><code>boolean</code></td></tr>
+                <tr><td><code>checkAccess(options)</code></td><td>Low-level synchronous access check.</td><td><code>true</code> or throws</td></tr>
+                <tr><td><code>loadObjectToCheck(options)</code></td><td>Resolve the row used for owner access.</td><td><code>object | undefined</code></td></tr>
+                <tr><td><code>checkPermission(permission, options?)</code></td><td>Main manual permission check.</td><td><code>Promise&lt;true&gt;</code> or throws</td></tr>
+                <tr><td><code>checkPermissionMiddleware(permission, tableName?, idParamName?)</code></td><td>Create route middleware.</td><td><code>middleware</code></td></tr>
+                <tr><td><code>rolesMiddleware(c, next)</code></td><td>Check permissions from matched route mappings.</td><td><code>Promise&lt;void&gt;</code></td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h3>`checkPermission()` options</h3>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Option</th><th>Meaning</th></tr></thead>
+              <tbody>
+                <tr><td><code>c</code></td><td>Request context. Used to read <code>c.var.user</code>, <code>c.var.db</code>, and route params.</td></tr>
+                <tr><td><code>user</code></td><td>Explicit user. Overrides <code>c.var.user</code>.</td></tr>
+                <tr><td><code>tableName</code></td><td>Table used to load the target row for owner checks.</td></tr>
+                <tr><td><code>idParamName</code></td><td>Route parameter used as ID. Defaults to <code>id</code>.</td></tr>
+                <tr><td><code>objectToCheck</code></td><td>Object or promise used for owner checks.</td></tr>
+                <tr><td><code>objectToCheckUserKey</code></td><td>Owner field in the object. Defaults to <code>userId</code>.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="errors" class="doc-section" data-section>
+          <div class="section-heading">
+            <p class="eyebrow">Errors</p>
+            <h2>Thrown errors and fixes</h2>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Error</th><th>Meaning</th><th>Fix</th></tr></thead>
+              <tbody>
+                <tr><td><code>ACCESS_DENIED</code></td><td>User lacks permission and owner access did not match.</td><td>Add the permission, pass the correct user, or pass the object for owner checks.</td></tr>
+                <tr><td><code>DB_NOT_AVAILABLE</code></td><td><code>tableName</code> was provided, but <code>c.var.db</code> is unavailable.</td><td>Register database middleware first or pass <code>objectToCheck</code>.</td></tr>
+                <tr><td><code>CYCLIC_ROLE_INHERITANCE</code></td><td>Roles inherit from each other in a loop.</td><td>Remove the cycle from <code>_.roleName</code> references.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="testing" class="doc-section" data-section>
+          <div class="section-heading">
+            <p class="eyebrow">Project work</p>
+            <h2>Testing role behavior</h2>
+          </div>
+          <pre><code class="language-ts">import { describe, expect, it } from 'bun:test';
+import Roles from 'the-api-roles';
+
+describe('roles', () =&gt; {
+  it('allows owner updates', async () =&gt; {
+    const roles = new Roles({
+      owner: ['posts.patch'],
+    });
+
+    await expect(
+      roles.checkPermission('posts.patch', {
+        user: { userId: 2, roles: ['registered'] },
+        objectToCheck: { userId: 2 },
+      }),
+    ).resolves.toBe(true);
+  });
+});</code></pre>
+          <pre><code class="language-bash">bun test
+bun run build</code></pre>
+        </section>
+
+        <section id="faq" class="doc-section" data-section>
+          <div class="section-heading">
+            <p class="eyebrow">FAQ</p>
+            <h2>Common requests and answers</h2>
+          </div>
+
+          <h3>How do I let guests read posts but prevent them from creating posts?</h3>
+          <div class="request-response">
+            <div>
+              <h3>Request</h3>
+              <pre><code class="language-text">Build an API where anyone can list posts, but only registered users can create posts.</code></pre>
+            </div>
+            <div>
+              <h3>Answer</h3>
+              <pre><code class="language-ts">const roles = new Roles({
+  guest: ['posts.get'],
+  registered: ['_.guest', 'posts.post'],
+  owner: ['posts.patch', 'posts.delete'],
+});</code></pre>
+            </div>
+          </div>
+
+          <h3>How do I allow owners and admins to update a post?</h3>
+          <pre><code class="language-ts">const roles = new Roles({
+  registered: ['posts.get'],
+  admin: ['posts.*'],
+  owner: ['posts.patch'],
+});
+
+router.patch('/posts/:id', roles.checkPermissionMiddleware('posts.patch', 'posts'));</code></pre>
+
+          <h3>How do I use `ownerId` instead of `userId`?</h3>
+          <pre><code class="language-ts">router.patch('/projects/:id', async (c, next) =&gt; {
+  const project = await c.var.db('projects').where({ id: c.req.param('id') }).first();
+
+  await roles.checkPermission('projects.patch', {
+    c,
+    objectToCheck: project,
+    objectToCheckUserKey: 'ownerId',
+  });
+
+  await next();
+});</code></pre>
+
+          <h3>How do I add app-specific roles from another module?</h3>
+          <pre><code class="language-ts">roles.append({
+  moderator: ['_.registered', 'comments.delete', 'posts.patch'],
+});</code></pre>
+
+          <h3>Can I put `owner` in `user.roles`?</h3>
+          <p>
+            Do not rely on that. `owner` is filtered out of normal user roles.
+            Owner access is granted only by comparing the user ID with the
+            target object's owner field.
+          </p>
+
+          <h3>What happens if permissions are empty?</h3>
+          <p>
+            Access is allowed. An empty required permission list means the route
+            is public from this module's point of view.
+          </p>
+
+          <h3>Does this module authenticate users or create tables?</h3>
+          <p>
+            No. Authentication and migrations belong to the consuming
+            application. `the-api-roles` only reads the resolved user object and
+            optionally loads existing rows for owner checks.
+          </p>
+
+          <h3>How do I debug `ACCESS_DENIED` for an owner?</h3>
+          <pre><code class="language-ts">console.log({
+  required: 'posts.patch',
+  user: c.var.user,
+  object: await c.var.db('posts').where({ id: c.req.param('id') }).first(),
+  ownerPermissions: roles.rolePermissionMapping.owner,
+});</code></pre>
+        </section>
+      </main>
+
+      <aside class="toc" aria-label="On this page">
+        <p>On this page</p>
+        <nav id="toc-links"></nav>
+      </aside>
+    </div>
+
+    <script src="./app.js"></script>
+  </body>
+</html>
