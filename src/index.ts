@@ -134,7 +134,7 @@ class Roles {
 
     if (hasPermission(userPermissions)) return true;
 
-    if (userId !== undefined && objectOwnerId !== undefined && userId === objectOwnerId && hasPermission(ownerPermissions)) {
+    if (userId != null && userId === objectOwnerId && hasPermission(ownerPermissions)) {
       return true;
     }
 

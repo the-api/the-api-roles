@@ -86,7 +86,7 @@ class Roles {
     };
     if (hasPermission(userPermissions))
       return true;
-    if (userId !== undefined && objectOwnerId !== undefined && userId === objectOwnerId && hasPermission(ownerPermissions)) {
+    if (userId != null && userId === objectOwnerId && hasPermission(ownerPermissions)) {
       return true;
     }
     throw new Error(`ACCESS_DENIED: ${JSON.stringify({ permissions, user })}`);
@@ -137,7 +137,7 @@ class Roles {
     await next();
   }
 }
-var src_default = Roles;
+var index_default = Roles;
 export {
-  src_default as default
+  index_default as default
 };

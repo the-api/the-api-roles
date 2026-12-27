@@ -150,3 +150,12 @@ describe('Roles', () => {
     expect((caught as Error).message).toContain('ACCESS_DENIED');
   });
 });
+
+it('does not grant virtual owner permissions for two null ids', () => {
+  const roles = new Roles({ owner: ['posts.patch'] });
+  expect(() => roles.checkAccess({
+    user: { userId: null as any },
+    objectToCheck: { userId: null },
+    permissions: ['posts.patch'],
+  })).toThrow('ACCESS_DENIED');
+});

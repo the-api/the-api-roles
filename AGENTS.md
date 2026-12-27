@@ -1,5 +1,12 @@
 # AGENTS.md
 
+For CRUD pair explicit `permissions.methods` in the resource definition with
+a Roles instance passed to TheAPI. Do not assign the virtual owner role.
+Missing or null owner IDs grant no access. Verify both owner and non-owner
+requests. A relation lookup does not run the target route's permission checks.
+
+See the [application guide](https://github.com/the-api/the-api/blob/main/AI.md) and the sibling `the-api/AI.md` in a local checkout.
+
 Before using this guide, the consuming application must have:
 
 - Node.js 18+ or Bun 1+.
